@@ -11,7 +11,7 @@ namespace Agenda.IntegrationTests;
 
 public class DemoDataTests : IAsyncLifetime
 {
-    private const int DemoContacts = 14;
+    private const int DemoContacts = 30;
 
     private readonly ApiFactory _factory = new() { SeedDemoData = true, RunOutboxProcessor = true };
 
