@@ -1,0 +1,99 @@
+:root {
+  --font: 'Archivo Variable', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --wide: 125%;
+
+  --paper: #eef1f6;
+  --sheet: #ffffff;
+  --ink: #17213b;
+  --ink-soft: #505b76;
+  --ink-faint: #8791a8;
+  --rule: #d3dcec;
+  --rule-soft: #e6ebf5;
+  --pen: #2743c0;
+  --pen-deep: #1b2f8c;
+  --pen-wash: #eef2fd;
+  --margin: #df5148;
+  --danger: #b3261e;
+  --radius: 6px;
+  --page-width: 1080px;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--font);
+  font-size: 16px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+a {
+  color: inherit;
+}
+
+button,
+input,
+select,
+textarea {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--pen);
+  outline-offset: 2px;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+.p-dialog .p-dialog-title {
+  font-size: 1.25rem;
+  font-stretch: var(--wide);
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.p-toast {
+  max-width: calc(100vw - 2rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
