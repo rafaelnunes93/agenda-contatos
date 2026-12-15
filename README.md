@@ -4,47 +4,194 @@ CRUD de agenda (nome, e-mail e telefone) com API em .NET 10 e front em Vue 3 + P
 
 O enunciado pedia algo simples, então mantive o escopo funcional pequeno e gastei o tempo no que costuma dar trabalho em sistema de verdade: regra de negócio no lugar certo, concorrência, segurança, mensageria confiável e testes.
 
-## Subindo tudo
+## Como rodar
 
-Só precisa de Docker.
+Há dois jeitos de rodar o projeto:
+
+- **Tudo no Docker (recomendado):** um comando sobe banco, mensageria, API e front, e só exige o Docker instalado.
+- **API e front na máquina:** só o banco e o RabbitMQ ficam no Docker. Serve para depurar ou alterar o código.
+
+### Pré-requisitos
+
+| Ferramenta | Versão | Quando é necessária |
+| --- | --- | --- |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) (ou Docker Engine + Compose v2) | recente | sempre |
+| [Git](https://git-scm.com/) | qualquer | para clonar o repositório |
+| [SDK do .NET](https://dotnet.microsoft.com/download/dotnet/10.0) | 10.0 | só para rodar a API fora do Docker ou os testes de backend |
+| [Node.js](https://nodejs.org/) | 24 | só para rodar o front fora do Docker ou os testes de front |
+
+Com o Docker aberto, confira se ele responde:
+
+```bash
+docker version
+docker compose version
+```
+
+### 1. Clonar o repositório
+
+```bash
+git clone https://github.com/rafaelnunes93/agenda-contatos.git
+cd agenda-contatos
+```
+
+### 2. Subir tudo com Docker
+
+Na raiz do projeto:
 
 ```bash
 docker compose up -d --build
 ```
 
-| O quê | Onde |
-| --- | --- |
-| Aplicação | http://localhost:8080 |
-| Swagger | http://localhost:5080/swagger |
-| RabbitMQ (guest / guest) | http://localhost:15672 |
+Na primeira vez esse comando baixa as imagens e compila a API e o front, o que leva alguns minutos. As próximas vezes são bem mais rápidas.
 
-A base sobe com uma conta de demonstração já com contatos: `demo@agenda.dev` / `Demo@1234`. Na tela de login tem um botão que preenche isso. Também dá para criar uma conta nova e começar com a agenda vazia.
+O compose sobe quatro containers, nesta ordem:
 
-Se alguma porta já estiver ocupada na sua máquina (aconteceu comigo com a 5432), dá para trocar sem editar nada:
+| Serviço | O que é | Porta na sua máquina |
+| --- | --- | --- |
+| `postgres` | PostgreSQL 17, o banco de dados | 5432 |
+| `rabbitmq` | RabbitMQ 4 com painel de administração | 5672 (AMQP) e 15672 (painel) |
+| `api` | API .NET 10 | 5080 |
+| `web` | Front Vue servido pelo nginx, que também repassa `/api` para a API | 8080 |
+
+A API só sobe depois que o Postgres e o RabbitMQ estiverem saudáveis. Ao iniciar, ela aplica as migrations e cria a conta de demonstração.
+
+### 3. Conferir se subiu
 
 ```bash
+docker compose ps
+```
+
+Os quatro serviços devem aparecer como `Up`, e `postgres` e `rabbitmq` também como `healthy`. Depois teste a API:
+
+```bash
+curl http://localhost:5080/health
+```
+
+A resposta esperada é `Healthy`. Se vier erro de conexão, espere alguns segundos: a API pode estar aplicando as migrations.
+
+### 4. Usar a aplicação
+
+| O quê | Endereço | Acesso |
+| --- | --- | --- |
+| Aplicação | http://localhost:8080 | `demo@agenda.dev` / `Demo@1234` |
+| Swagger | http://localhost:5080/swagger | token JWT (veja abaixo) |
+| Painel do RabbitMQ | http://localhost:15672 | `guest` / `guest` |
+
+**Na aplicação:** a tela de login tem um botão que preenche a conta de demonstração, que já vem com contatos. Também dá para criar uma conta nova em "Criar conta"; ela começa com a agenda vazia, e cada conta só enxerga os próprios contatos.
+
+**No Swagger:** as rotas de contatos exigem autenticação.
+
+1. Abra `POST /api/v1/auth/login`, clique em **Try it out** e envie:
+   ```json
+   { "email": "demo@agenda.dev", "password": "Demo@1234" }
+   ```
+2. Copie o valor de `accessToken` da resposta.
+3. Clique em **Authorize** no topo da página, cole o token e confirme.
+4. Agora as rotas de `/api/v1/contacts` respondem normalmente.
+
+**No RabbitMQ:** cada contato criado, alterado ou excluído gera uma mensagem na exchange `agenda.events`. Ela aparece na fila `agenda.contact-activity`, que tem um consumidor na própria API. Para ver o consumidor registrar a atividade:
+
+```bash
+docker compose logs -f api
+```
+
+### 5. Parar, reiniciar e zerar os dados
+
+```bash
+docker compose stop        # para os containers e mantém os dados
+docker compose start       # sobe de novo
+docker compose down        # remove os containers e mantém os dados do banco
+docker compose down -v     # remove também o volume do banco: a próxima subida começa do zero
+```
+
+A conta de demonstração só é criada quando o banco está vazio. Se você apagou contatos dela e quer o estado inicial de volta, use `docker compose down -v` e suba de novo.
+
+Depois de alterar o código, recompile as imagens com `docker compose up -d --build`.
+
+### Porta ocupada
+
+Se alguma porta já estiver em uso na sua máquina (comum com a 5432, quando já existe um Postgres instalado), o compose falha com `port is already allocated`. Dá para trocar a porta sem editar arquivos:
+
+```bash
+# Linux, macOS ou Git Bash
 POSTGRES_PORT=5433 WEB_PORT=8081 docker compose up -d --build
 ```
 
-As variáveis são `POSTGRES_PORT`, `RABBITMQ_PORT`, `RABBITMQ_UI_PORT`, `API_PORT`, `WEB_PORT` e `JWT_SECRET_KEY`.
+```powershell
+# PowerShell
+$env:POSTGRES_PORT = "5433"; $env:WEB_PORT = "8081"; docker compose up -d --build
+```
 
-## Rodando fora do Docker
+| Variável | Padrão | Para quê |
+| --- | --- | --- |
+| `POSTGRES_PORT` | 5432 | porta do Postgres |
+| `RABBITMQ_PORT` | 5672 | porta AMQP do RabbitMQ |
+| `RABBITMQ_UI_PORT` | 15672 | painel do RabbitMQ |
+| `API_PORT` | 5080 | API e Swagger |
+| `WEB_PORT` | 8080 | aplicação |
+| `JWT_SECRET_KEY` | chave de exemplo | chave de assinatura do JWT (mínimo de 32 caracteres) |
 
-Precisa do SDK do .NET 10 e do Node 24.
+Para descobrir quem está usando uma porta:
+
+```bash
+docker ps --format "{{.Names}} {{.Ports}}"   # outro container
+netstat -ano | findstr :5432                 # Windows
+lsof -i :5432                                # Linux e macOS
+```
+
+### Rodando API e front fora do Docker
+
+Precisa do SDK do .NET 10 e do Node 24. O banco e o RabbitMQ continuam no Docker.
+
+**1. Suba só a infraestrutura:**
 
 ```bash
 docker compose up -d postgres rabbitmq
-
-cd backend
-dotnet run --project src/Agenda.Api        # http://localhost:5080/swagger
-
-# em outro terminal
-cd frontend
-npm install
-npm run dev                                # http://localhost:5173
 ```
 
-Em desenvolvimento a API aplica as migrations e cria a conta demo ao subir. O Vite faz proxy de `/api` para a API, então não tem URL de backend espalhada pelo front.
+**2. Rode a API** (em um terminal):
+
+```bash
+cd backend
+dotnet run --project src/Agenda.Api
+```
+
+A API sobe em http://localhost:5080 e o Swagger em http://localhost:5080/swagger. Em desenvolvimento ela aplica as migrations e cria a conta demo sozinha. A configuração usada é a de `src/Agenda.Api/appsettings.Development.json`.
+
+Se você subiu o Postgres em outra porta, informe a conexão antes do `dotnet run`:
+
+```bash
+# Linux, macOS ou Git Bash
+export ConnectionStrings__Database="Host=localhost;Port=5433;Database=agenda;Username=agenda;Password=agenda"
+```
+
+```powershell
+# PowerShell
+$env:ConnectionStrings__Database = "Host=localhost;Port=5433;Database=agenda;Username=agenda;Password=agenda"
+```
+
+**3. Rode o front** (em outro terminal):
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+O front sobe em http://localhost:5173. O Vite repassa as chamadas de `/api` para `http://localhost:5080`, então não há URL de backend para configurar. Se a API estiver em outro endereço, defina `API_PROXY_TARGET` antes do `npm run dev`.
+
+Não deixe o container `api` rodando ao mesmo tempo, porque ele usa a mesma porta 5080. Se ele estiver de pé, pare com `docker compose stop api web`.
+
+### Problemas comuns
+
+| Sintoma | Causa provável | O que fazer |
+| --- | --- | --- |
+| `port is already allocated` ao subir | porta em uso por outro programa | troque a porta (veja "Porta ocupada") |
+| A aplicação abre, mas o login falha com erro de rede | a API ainda está iniciando | aguarde alguns segundos e veja `docker compose logs api` |
+| Login da conta demo recusado | o banco veio de uma versão anterior e a conta não foi recriada | `docker compose down -v` e suba de novo |
+| Log da API mostra `libgssapi_krb5.so.2: cannot open shared object file` | o driver do Postgres tenta autenticação Kerberos, que o projeto não usa | pode ignorar, não afeta o funcionamento |
+| Chamadas a `/api/contacts` retornam 401 | as rotas são versionadas | use `/api/v1/...` |
+| Testes de integração falham ao iniciar | o Docker não está rodando | abra o Docker; os testes sobem seus próprios containers |
 
 ## Regras de negócio
 
